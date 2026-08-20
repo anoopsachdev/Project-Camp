@@ -25,7 +25,7 @@ const generateAccessAndRefreshTokens = async (userId) => {
 };
 
 const registerUser = asyncHandler(async (req, res) => {
-  const { email, username, password, role, fullName } = req.body;
+  const { email, username, password, fullName } = req.body;
 
   // validating we will check later
 
@@ -82,22 +82,18 @@ const registerUser = asyncHandler(async (req, res) => {
 });
 
 const login = asyncHandler(async (req, res) => {
-  const { email, password, username } = req.body;
-
-  if (!email) {
-    throw new ApiError(400, "Email is required");
-  }
+  const { email, password } = req.body;
 
   const user = await User.findOne({ email });
 
   if (!user) {
-    throw new ApiError(400, "User does not exists");
+    throw new ApiError(401, "Invalid credentials");
   }
 
   const isPasswordValid = await user.isPasswordCorrect(password);
 
   if (!isPasswordValid) {
-    throw new ApiError(400, "Invalid credentials");
+    throw new ApiError(401, "Invalid credentials");
   }
 
   const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(
@@ -285,26 +281,25 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 const forgotPasswordRequest = asyncHandler(async (req, res) => {
   const { email } = req.body;
   const user = await User.findOne({ email });
-  if (!user) {
-    throw new ApiError(404, "User does not exist");
+
+  // Always answer with the same response so that registered email addresses
+  // cannot be enumerated through this endpoint.
+  if (user) {
+    const { unHashedToken, hashedToken, tokenExpiry } =
+      user.generateTemporaryToken();
+    user.forgotPasswordToken = hashedToken;
+    user.forgotPasswordExpiry = tokenExpiry;
+    await user.save({ validateBeforeSave: false });
+
+    await sendEmail({
+      email: user.email,
+      subject: "Password reset request",
+      mailgenContent: forgotPasswordMailgenContent(
+        user.username,
+        `${process.env.FORGOT_PASSWORD_REDIRECT_URL}/${unHashedToken}`,
+      ),
+    });
   }
-
-  const { unHashedToken, hashedToken, tokenExpiry } =
-    user.generateTemporaryToken();
-  user.forgotPasswordToken = hashedToken;
-  user.forgotPasswordExpiry = tokenExpiry;
-  await user.save({ validateBeforeSave: false });
-
-  await sendEmail({
-    email: user?.email,
-    subject: "Password reset request",
-    mailgenContent: forgotPasswordMailgenContent(
-      user.username,
-      `${process.env.FORGOT_PASSWORD_REDIRECT_URL}/${unHashedToken}`,
-      // req.protocol -> http or https etc
-      // req.get('host') -> localhost, chaicode.com, example.com
-    ),
-  });
 
   return res
     .status(200)
@@ -320,6 +315,9 @@ const forgotPasswordRequest = asyncHandler(async (req, res) => {
 const resetForgotPassword = asyncHandler(async (req, res) => {
   const { resetToken } = req.params;
   const { newPassword } = req.body;
+  if (!resetToken) {
+    throw new ApiError(400, "Token is invalid or expired");
+  }
   let hashedToken = crypto
     .createHash("sha256")
     .update(resetToken)
@@ -329,12 +327,13 @@ const resetForgotPassword = asyncHandler(async (req, res) => {
     forgotPasswordExpiry: { $gt: Date.now() },
   });
   if (!user) {
-    throw new ApiError(489, "Token is invalid or expired");
+    throw new ApiError(400, "Token is invalid or expired");
   }
 
   user.forgotPasswordExpiry = undefined;
   user.forgotPasswordToken = undefined;
   user.password = newPassword; // the pre-hook would run and hash the password
+  user.refreshToken = ""; // invalidate existing sessions
   await user.save({ validateBeforeSave: false });
 
   return res
@@ -357,6 +356,7 @@ const changePassword = asyncHandler(async (req, res) => {
   }
 
   user.password = newPassword;
+  user.refreshToken = ""; // invalidate existing sessions
   await user.save({ validateBeforeSave: false });
   return res
     .status(200)

@@ -5,8 +5,13 @@ let taskId = "";
 let noteId = "";
 let subTaskId = "";
 
-const adminEmail = "admin@example.com";
-const adminPassword = "password123";
+const adminEmail = process.env.VERIFY_ADMIN_EMAIL || "admin@example.com";
+const adminPassword = process.env.VERIFY_ADMIN_PASSWORD;
+
+if (!adminPassword) {
+  console.error("VERIFY_ADMIN_PASSWORD environment variable is required");
+  process.exit(1);
+}
 
 // Helper to log steps
 const step = (msg) => console.log(`[STEP] ${msg}`);

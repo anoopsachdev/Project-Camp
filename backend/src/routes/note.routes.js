@@ -12,7 +12,10 @@ import {
 } from "../middlewares/auth.middleware.js";
 import { AvailableUserRole, UserRolesEnum } from "../utils/constants.js";
 import { validate } from "../middlewares/validator.middleware.js";
-import { mongoIdPathVariableValidator } from "../validators/index.js";
+import {
+  mongoIdPathVariableValidator,
+  noteContentValidator,
+} from "../validators/index.js";
 
 const router = Router();
 
@@ -27,30 +30,35 @@ router
     getNotes,
   )
   .post(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
     mongoIdPathVariableValidator("projectId"),
+    noteContentValidator(),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     createNote,
   );
 
 router
   .route("/:projectId/n/:noteId")
   .get(
-    validateProjectPermission(AvailableUserRole),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("noteId"),
     validate,
+    validateProjectPermission(AvailableUserRole),
     getNoteById,
   )
   .put(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("noteId"),
+    noteContentValidator(),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     updateNote,
   )
   .delete(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("noteId"),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     deleteNote,
   );
 

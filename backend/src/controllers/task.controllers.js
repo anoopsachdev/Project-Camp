@@ -16,6 +16,14 @@ import {
   getPublicIdFromUrl,
 } from "../config/cloudinary.js";
 
+const isTaskInProject = async (taskId, projectId) => {
+  const task = await Task.exists({
+    _id: taskId,
+    project: new mongoose.Types.ObjectId(projectId),
+  });
+  return Boolean(task);
+};
+
 const getTasks = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
   const project = await Project.findById(projectId);
@@ -86,21 +94,16 @@ const createTask = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Project not found");
   }
   const files = req.files || [];
-  console.log(`[Task Upload] Received ${files.length} file(s)`);
 
   // Upload files to Cloudinary
   const attachments = await Promise.all(
     files.map(async (file) => {
-      console.log(
-        `[Task Upload] Processing: ${file.originalname} (${file.size} bytes)`,
-      );
       try {
         const result = await uploadToCloudinary(
           file.buffer,
           file.originalname,
           "project-camp/attachments",
         );
-        console.log(`[Task Upload] Success: ${result.secure_url}`);
         return {
           url: result.secure_url,
           publicId: result.public_id,
@@ -142,12 +145,13 @@ const createTask = asyncHandler(async (req, res) => {
     .json(new ApiResponse(201, task, "Task created successfully"));
 });
 const getTaskById = asyncHandler(async (req, res) => {
-  const { taskId } = req.params;
+  const { projectId, taskId } = req.params;
 
   const task = await Task.aggregate([
     {
       $match: {
         _id: new mongoose.Types.ObjectId(taskId),
+        project: new mongoose.Types.ObjectId(projectId),
       },
     },
     {
@@ -220,10 +224,13 @@ const getTaskById = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, task[0], "Task fetched successfully"));
 });
 const updateTask = asyncHandler(async (req, res) => {
-  const { taskId } = req.params;
+  const { projectId, taskId } = req.params;
   const { title, description, status, assignedTo } = req.body;
 
-  const task = await Task.findById(taskId);
+  const task = await Task.findOne({
+    _id: new mongoose.Types.ObjectId(taskId),
+    project: new mongoose.Types.ObjectId(projectId),
+  });
 
   if (!task) {
     throw new ApiError(404, "Task not found");
@@ -251,17 +258,11 @@ const updateTask = asyncHandler(async (req, res) => {
   };
 
   if (req.file) {
-    console.log(
-      `[Task Update] File received: ${req.file.originalname} (${req.file.size} bytes)`,
-    );
     try {
       const result = await uploadToCloudinary(
         req.file.buffer,
         req.file.originalname,
         "project-camp/attachments",
-      );
-      console.log(
-        `[Task Update] Cloudinary upload success: ${result.secure_url}`,
       );
       const attachment = {
         url: result.secure_url,
@@ -270,17 +271,11 @@ const updateTask = asyncHandler(async (req, res) => {
         mimetype: req.file.mimetype,
         size: req.file.size,
       };
-      console.log(
-        `[Task Update] Saving attachment to DB:`,
-        JSON.stringify(attachment, null, 2),
-      );
       updatePayload.$push = { attachments: attachment };
     } catch (error) {
       console.error("[Task Update] Cloudinary error:", error);
       throw new ApiError(500, "Failed to upload attachment");
     }
-  } else {
-    console.log("[Task Update] No file received in request");
   }
 
   const updatedTask = await Task.findByIdAndUpdate(taskId, updatePayload, {
@@ -292,9 +287,12 @@ const updateTask = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, updatedTask, "Task updated successfully"));
 });
 const deleteTask = asyncHandler(async (req, res) => {
-  const { taskId } = req.params;
+  const { projectId, taskId } = req.params;
 
-  const task = await Task.findByIdAndDelete(taskId);
+  const task = await Task.findOneAndDelete({
+    _id: new mongoose.Types.ObjectId(taskId),
+    project: new mongoose.Types.ObjectId(projectId),
+  });
 
   if (!task) {
     throw new ApiError(404, "Task not found");
@@ -308,10 +306,13 @@ const deleteTask = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, task, "Task deleted successfully"));
 });
 const createSubTask = asyncHandler(async (req, res) => {
-  const { taskId } = req.params;
+  const { projectId, taskId } = req.params;
   const { title } = req.body;
 
-  const task = await Task.findById(taskId);
+  const task = await Task.findOne({
+    _id: new mongoose.Types.ObjectId(taskId),
+    project: new mongoose.Types.ObjectId(projectId),
+  });
   if (!task) {
     throw new ApiError(404, "Task not found");
   }
@@ -327,34 +328,33 @@ const createSubTask = asyncHandler(async (req, res) => {
     .json(new ApiResponse(201, subtask, "Subtask created successfully"));
 });
 const updateSubTask = asyncHandler(async (req, res) => {
-  const { subTaskId } = req.params;
+  const { projectId, subTaskId } = req.params;
   const { title, isCompleted } = req.body;
 
-  const subtask = await Subtask.findByIdAndUpdate(
-    subTaskId,
-    {
-      title,
-      isCompleted,
-    },
-    { new: true },
-  );
+  const subtask = await Subtask.findById(subTaskId);
 
-  if (!subtask) {
+  if (!subtask || !(await isTaskInProject(subtask.task, projectId))) {
     throw new ApiError(404, "Subtask not found");
   }
+
+  subtask.title = title ?? subtask.title;
+  subtask.isCompleted = isCompleted ?? subtask.isCompleted;
+  await subtask.save();
 
   return res
     .status(200)
     .json(new ApiResponse(200, subtask, "Subtask updated successfully"));
 });
 const deleteSubTask = asyncHandler(async (req, res) => {
-  const { subTaskId } = req.params;
+  const { projectId, subTaskId } = req.params;
 
-  const subtask = await Subtask.findByIdAndDelete(subTaskId);
+  const subtask = await Subtask.findById(subTaskId);
 
-  if (!subtask) {
+  if (!subtask || !(await isTaskInProject(subtask.task, projectId))) {
     throw new ApiError(404, "Subtask not found");
   }
+
+  await subtask.deleteOne();
 
   return res
     .status(200)
@@ -365,14 +365,12 @@ const deleteAttachment = asyncHandler(async (req, res) => {
   const { projectId, taskId, attachmentId } = req.params;
 
   // Find the task
-  const task = await Task.findById(taskId);
+  const task = await Task.findOne({
+    _id: new mongoose.Types.ObjectId(taskId),
+    project: new mongoose.Types.ObjectId(projectId),
+  });
   if (!task) {
     throw new ApiError(404, "Task not found");
-  }
-
-  // Check if task belongs to the project
-  if (task.project.toString() !== projectId) {
-    throw new ApiError(400, "Task does not belong to this project");
   }
 
   // Check user's role in the project
