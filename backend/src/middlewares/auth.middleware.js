@@ -23,10 +23,21 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
       throw new ApiError(401, "Invalid access token");
     }
     req.user = user;
-    next();
   } catch (error) {
-    throw new ApiError(401, "Invalid access token");
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    if (error instanceof jwt.TokenExpiredError) {
+      throw new ApiError(401, "Access token expired", [], "", { cause: error });
+    }
+    if (error instanceof jwt.JsonWebTokenError) {
+      throw new ApiError(401, "Invalid access token", [], "", { cause: error });
+    }
+    // db/config failures are not authentication failures
+    throw error;
   }
+
+  next();
 });
 
 export const validateProjectPermission = (roles = []) => {

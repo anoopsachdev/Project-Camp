@@ -20,6 +20,8 @@ const Dashboard = () => {
     data: projects,
     isLoading,
     isError,
+    error,
+    refetch,
   } = useQuery({
     queryKey: ["projects"],
     queryFn: async () => {
@@ -32,6 +34,16 @@ const Dashboard = () => {
     return (
       <div className="p-8 text-center" data-testid="loading-projects">
         Loading projects...
+      </div>
+    );
+
+  if (isError)
+    return (
+      <div className="p-8 text-center space-y-4" data-testid="projects-error">
+        <p className="text-red-600">
+          {error?.response?.data?.message || "Failed to load projects"}
+        </p>
+        <Button onClick={() => refetch()}>Try again</Button>
       </div>
     );
 
