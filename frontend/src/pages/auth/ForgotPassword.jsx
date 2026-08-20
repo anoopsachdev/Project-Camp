@@ -3,14 +3,10 @@ import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { Label } from "../../components/ui/Label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "../../components/ui/Card";
+import AuthLayout from "../../components/auth/AuthLayout";
 import api from "../../api/axios";
 import { toast } from "sonner";
+import { getErrorMessage } from "../../lib/error";
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
@@ -25,7 +21,7 @@ const ForgotPassword = () => {
       toast.success("Password reset link sent to your email");
       setSubmitted(true);
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to send reset link");
+      toast.error(getErrorMessage(error, "Failed to send reset link"));
     } finally {
       setIsLoading(false);
     }
@@ -33,79 +29,61 @@ const ForgotPassword = () => {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle className="text-center text-blue-600 text-3xl font-bold">
-              Check Your Email
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-center text-gray-600 mb-4">
-              We've sent a password reset link to <strong>{email}</strong>
-            </p>
-            <p className="text-center text-sm text-gray-500">
-              Didn't receive the email? Check your spam folder or{" "}
-              <button
-                onClick={() => setSubmitted(false)}
-                className="text-blue-600 hover:underline"
-              >
-                try again
-              </button>
-            </p>
-            <div className="mt-6">
-              <Link
-                to="/login"
-                className="block text-center text-blue-600 hover:underline"
-              >
-                Back to Login
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <AuthLayout title="Check Your Email">
+        <p className="text-center text-gray-600 mb-4">
+          We've sent a password reset link to <strong>{email}</strong>
+        </p>
+        <p className="text-center text-sm text-gray-500">
+          Didn't receive the email? Check your spam folder or{" "}
+          <button
+            onClick={() => setSubmitted(false)}
+            className="text-blue-600 hover:underline"
+          >
+            try again
+          </button>
+        </p>
+        <div className="mt-6">
+          <Link
+            to="/login"
+            className="block text-center text-blue-600 hover:underline"
+          >
+            Back to Login
+          </Link>
+        </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-center text-blue-600 text-3xl font-bold">
-            Forgot Password
-          </CardTitle>
-          <p className="text-center text-gray-500 mt-2">
-            Enter your email to receive a password reset link
-          </p>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
+    <AuthLayout
+      title="Forgot Password"
+      subtitle="Enter your email to receive a password reset link"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
 
-            <Button type="submit" className="w-full" isLoading={isLoading}>
-              Send Reset Link
-            </Button>
-          </form>
+        <Button type="submit" className="w-full" isLoading={isLoading}>
+          Send Reset Link
+        </Button>
+      </form>
 
-          <div className="mt-4 text-center text-sm">
-            <Link to="/login" className="text-blue-600 hover:underline">
-              Back to Login
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+      <div className="mt-4 text-center text-sm">
+        <Link to="/login" className="text-blue-600 hover:underline">
+          Back to Login
+        </Link>
+      </div>
+    </AuthLayout>
   );
 };
 

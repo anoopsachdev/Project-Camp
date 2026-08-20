@@ -20,6 +20,7 @@ import CreateNoteModal from "../components/modals/CreateNoteModal";
 import InviteMemberModal from "../components/modals/InviteMemberModal";
 import EditProjectModal from "../components/modals/EditProjectModal";
 import { toast } from "sonner";
+import { getErrorMessage } from "../lib/error";
 
 const ProjectView = () => {
   const { projectId } = useParams();
@@ -65,7 +66,7 @@ const ProjectView = () => {
       navigate("/");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to delete project");
+      toast.error(getErrorMessage(error, "Failed to delete project"));
     },
   });
 
@@ -77,7 +78,7 @@ const ProjectView = () => {
       toast.success("Member removed successfully");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to remove member");
+      toast.error(getErrorMessage(error, "Failed to remove member"));
     },
   });
 
@@ -89,7 +90,7 @@ const ProjectView = () => {
       toast.success("Role updated successfully");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to update role");
+      toast.error(getErrorMessage(error, "Failed to update role"));
     },
   });
 

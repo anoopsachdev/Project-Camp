@@ -5,9 +5,13 @@ import api from "../../api/axios";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Label } from "../ui/Label";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/Card";
+import Modal from "../ui/Modal";
+import { Select } from "../ui/Select";
+import { Textarea } from "../ui/Textarea";
 import { X, Paperclip } from "lucide-react";
 import { toast } from "sonner";
+import { getErrorMessage } from "../../lib/error";
+import { TASK_STATUSES } from "../../lib/task-status";
 
 const CreateTaskModal = ({ isOpen, onClose, projectId: propProjectId }) => {
   const { projectId: paramProjectId } = useParams();
@@ -43,7 +47,7 @@ const CreateTaskModal = ({ isOpen, onClose, projectId: propProjectId }) => {
       onClose();
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to create task");
+      toast.error(getErrorMessage(error, "Failed to create task"));
     },
   });
 
@@ -78,115 +82,102 @@ const CreateTaskModal = ({ isOpen, onClose, projectId: propProjectId }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <Card className="w-full max-w-md relative animate-in fade-in zoom-in duration-200">
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 text-gray-400 hover:text-gray-600"
-        >
-          <X className="h-4 w-4" />
-        </button>
-        <CardHeader>
-          <CardTitle>Create New Task</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="title">Task Title</Label>
-              <Input
-                id="title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                placeholder="e.g. Design Homepage"
+    <Modal isOpen={isOpen} onClose={onClose} title="Create New Task">
+      <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <div>
+          <Label htmlFor="title">Task Title</Label>
+          <Input
+            id="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            placeholder="e.g. Design Homepage"
+          />
+        </div>
+        <div>
+          <Label htmlFor="description">Description</Label>
+          <Textarea
+            id="description"
+            className="min-h-[80px]"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Optional description"
+          />
+        </div>
+        <div>
+          <Label htmlFor="status">Status</Label>
+          <Select
+            id="status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            {TASK_STATUSES.map((taskStatus) => (
+              <option key={taskStatus.value} value={taskStatus.value}>
+                {taskStatus.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="assignedTo">Assign To</Label>
+          <Select
+            id="assignedTo"
+            value={assignedTo}
+            onChange={(e) => setAssignedTo(e.target.value)}
+          >
+            <option value="">Unassigned</option>
+            {members?.map((member) => (
+              <option key={member.user._id} value={member.user._id}>
+                {member.user.fullName || member.user.username}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="attachments">Attachments</Label>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50 text-sm">
+              <Paperclip className="h-4 w-4 text-gray-500" />
+              <span className="text-gray-600">Choose files</span>
+              <input
+                id="attachments"
+                type="file"
+                multiple
+                onChange={handleFileChange}
+                className="hidden"
               />
-            </div>
-            <div>
-              <Label htmlFor="description">Description</Label>
-              <textarea
-                id="description"
-                className="w-full min-h-[80px] px-3 py-2 bg-white border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Optional description"
-              />
-            </div>
-            <div>
-              <Label htmlFor="status">Status</Label>
-              <select
-                id="status"
-                className="w-full h-10 px-3 py-2 bg-white border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option value="todo">To Do</option>
-                <option value="in_progress">In Progress</option>
-                <option value="done">Done</option>
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="assignedTo">Assign To</Label>
-              <select
-                id="assignedTo"
-                className="w-full h-10 px-3 py-2 bg-white border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-              >
-                <option value="">Unassigned</option>
-                {members?.map((member) => (
-                  <option key={member.user._id} value={member.user._id}>
-                    {member.user.fullName || member.user.username}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label htmlFor="attachments">Attachments</Label>
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50 text-sm">
-                  <Paperclip className="h-4 w-4 text-gray-500" />
-                  <span className="text-gray-600">Choose files</span>
-                  <input
-                    id="attachments"
-                    type="file"
-                    multiple
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-              {attachments.length > 0 && (
-                <div className="mt-2 space-y-1">
-                  {attachments.map((file, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center justify-between text-sm bg-gray-50 px-2 py-1 rounded"
-                    >
-                      <span className="truncate">{file.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeAttachment(index)}
-                        className="text-red-500 hover:text-red-700"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
+            </label>
+          </div>
+          {attachments.length > 0 && (
+            <div className="mt-2 space-y-1">
+              {attachments.map((file, index) => (
+                <div
+                  key={index}
+                  className="flex items-center justify-between text-sm bg-gray-50 px-2 py-1 rounded"
+                >
+                  <span className="truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(index)}
+                    className="text-red-500 hover:text-red-700"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                 </div>
-              )}
+              ))}
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="submit" isLoading={createMutation.isPending}>
-                Create Task
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" isLoading={createMutation.isPending}>
+            Create Task
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 };
 

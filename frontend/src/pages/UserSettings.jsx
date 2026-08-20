@@ -13,6 +13,7 @@ import api from "../api/axios";
 import { toast } from "sonner";
 import Avatar from "react-avatar";
 import { CheckCircle, XCircle, Mail, RefreshCw } from "lucide-react";
+import { getErrorMessage } from "../lib/error";
 
 const UserSettings = () => {
   const { user } = useAuth();
@@ -43,7 +44,7 @@ const UserSettings = () => {
       setNewPassword("");
       setConfirmPassword("");
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to change password");
+      toast.error(getErrorMessage(error, "Failed to change password"));
     } finally {
       setIsLoading(false);
     }
@@ -56,7 +57,7 @@ const UserSettings = () => {
       toast.success("Verification email sent! Please check your inbox.");
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Failed to resend verification email",
+        getErrorMessage(error, "Failed to resend verification email"),
       );
     } finally {
       setIsResending(false);
