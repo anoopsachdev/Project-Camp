@@ -6,6 +6,7 @@ import { Card, CardContent } from "./ui/Card";
 import { Trash2, Edit2 } from "lucide-react";
 import EditNoteModal from "./modals/EditNoteModal";
 import { toast } from "sonner";
+import { getErrorMessage } from "../lib/error";
 
 const NotesList = ({ projectId: propProjectId }) => {
   const { projectId: paramProjectId } = useParams();
@@ -33,7 +34,7 @@ const NotesList = ({ projectId: propProjectId }) => {
       toast.success("Note deleted successfully");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to delete note");
+      toast.error(getErrorMessage(error, "Failed to delete note"));
     },
   });
 

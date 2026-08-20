@@ -1,52 +1,38 @@
-import { User } from "../models/user.models.js";
-import { Project } from "../models/project.models.js";
-import { ProjectMember } from "../models/projectmember.models.js";
 import { Task } from "../models/task.models.js";
 import { Subtask } from "../models/subtask.models.js";
 import { ApiResponse } from "../utils/api-response.js";
 import { ApiError } from "../utils/api-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
-import mongoose from "mongoose";
 import fs from "fs";
 import path from "path";
-import { AvailableUserRole, UserRolesEnum } from "../utils/constants.js";
+import { UserRolesEnum } from "../utils/constants.js";
 import {
-  uploadToCloudinary,
   deleteFromCloudinary,
   getPublicIdFromUrl,
 } from "../config/cloudinary.js";
+import {
+  createFirstElementStage,
+  createUserLookupStage,
+} from "../utils/user-aggregation.js";
+import {
+  findProjectMember,
+  getProjectOrThrow,
+  getTaskOrThrow,
+} from "../utils/resource-helpers.js";
+import { toObjectId } from "../utils/object-id.js";
+import { uploadAttachment } from "../utils/upload-attachment.js";
 
 const getTasks = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
-  const project = await Project.findById(projectId);
-  if (!project) {
-    throw new ApiError(404, "Project not found");
-  }
+  await getProjectOrThrow(projectId);
 
   const tasks = await Task.aggregate([
     {
       $match: {
-        project: new mongoose.Types.ObjectId(projectId),
+        project: toObjectId(projectId),
       },
     },
-    {
-      $lookup: {
-        from: "users",
-        localField: "assignedTo",
-        foreignField: "_id",
-        as: "assignedTo",
-        pipeline: [
-          {
-            $project: {
-              _id: 1,
-              username: 1,
-              fullName: 1,
-              avatar: 1,
-            },
-          },
-        ],
-      },
-    },
+    createUserLookupStage({ localField: "assignedTo", as: "assignedTo" }),
     {
       $lookup: {
         from: "subtasks",
@@ -64,13 +50,7 @@ const getTasks = asyncHandler(async (req, res) => {
         ],
       },
     },
-    {
-      $addFields: {
-        assignedTo: {
-          $arrayElemAt: ["$assignedTo", 0],
-        },
-      },
-    },
+    createFirstElementStage("assignedTo"),
   ]);
 
   return res
@@ -80,46 +60,16 @@ const getTasks = asyncHandler(async (req, res) => {
 const createTask = asyncHandler(async (req, res) => {
   const { title, description, assignedTo, status } = req.body;
   const { projectId } = req.params;
-  const project = await Project.findById(projectId);
-
-  if (!project) {
-    throw new ApiError(404, "Project not found");
-  }
+  await getProjectOrThrow(projectId);
   const files = req.files || [];
   console.log(`[Task Upload] Received ${files.length} file(s)`);
 
-  // Upload files to Cloudinary
   const attachments = await Promise.all(
-    files.map(async (file) => {
-      console.log(
-        `[Task Upload] Processing: ${file.originalname} (${file.size} bytes)`,
-      );
-      try {
-        const result = await uploadToCloudinary(
-          file.buffer,
-          file.originalname,
-          "project-camp/attachments",
-        );
-        console.log(`[Task Upload] Success: ${result.secure_url}`);
-        return {
-          url: result.secure_url,
-          publicId: result.public_id,
-          originalName: file.originalname,
-          mimetype: file.mimetype,
-          size: file.size,
-        };
-      } catch (error) {
-        console.error("[Task Upload] Cloudinary error:", error);
-        throw new ApiError(500, "Failed to upload attachment");
-      }
-    }),
+    files.map((file) => uploadAttachment(file, "Task Upload")),
   );
 
   if (assignedTo) {
-    const isMember = await ProjectMember.findOne({
-      project: new mongoose.Types.ObjectId(projectId),
-      user: new mongoose.Types.ObjectId(assignedTo),
-    });
+    const isMember = await findProjectMember(projectId, assignedTo);
     if (!isMember) {
       throw new ApiError(400, "Assigned user is not a member of this project");
     }
@@ -128,12 +78,10 @@ const createTask = asyncHandler(async (req, res) => {
   const task = await Task.create({
     title,
     description,
-    project: new mongoose.Types.ObjectId(projectId),
-    assignedTo: assignedTo
-      ? new mongoose.Types.ObjectId(assignedTo)
-      : undefined,
+    project: toObjectId(projectId),
+    assignedTo: assignedTo ? toObjectId(assignedTo) : undefined,
     status,
-    assignedBy: new mongoose.Types.ObjectId(req.user._id),
+    assignedBy: toObjectId(req.user._id),
     attachments,
   });
 
@@ -147,27 +95,10 @@ const getTaskById = asyncHandler(async (req, res) => {
   const task = await Task.aggregate([
     {
       $match: {
-        _id: new mongoose.Types.ObjectId(taskId),
+        _id: toObjectId(taskId),
       },
     },
-    {
-      $lookup: {
-        from: "users",
-        localField: "assignedTo",
-        foreignField: "_id",
-        as: "assignedTo",
-        pipeline: [
-          {
-            $project: {
-              _id: 1,
-              username: 1,
-              fullName: 1,
-              avatar: 1,
-            },
-          },
-        ],
-      },
-    },
+    createUserLookupStage({ localField: "assignedTo", as: "assignedTo" }),
     {
       $lookup: {
         from: "subtasks",
@@ -175,41 +106,12 @@ const getTaskById = asyncHandler(async (req, res) => {
         foreignField: "task",
         as: "subTasks",
         pipeline: [
-          {
-            $lookup: {
-              from: "users",
-              localField: "createdBy",
-              foreignField: "_id",
-              as: "createdBy",
-              pipeline: [
-                {
-                  $project: {
-                    _id: 1,
-                    username: 1,
-                    fullName: 1,
-                    avatar: 1,
-                  },
-                },
-              ],
-            },
-          },
-          {
-            $addFields: {
-              createdBy: {
-                $arrayElemAt: ["$createdBy", 0],
-              },
-            },
-          },
+          createUserLookupStage({ localField: "createdBy", as: "createdBy" }),
+          createFirstElementStage("createdBy"),
         ],
       },
     },
-    {
-      $addFields: {
-        assignedTo: {
-          $arrayElemAt: ["$assignedTo", 0],
-        },
-      },
-    },
+    createFirstElementStage("assignedTo"),
   ]);
 
   if (!task || task.length === 0) {
@@ -223,17 +125,10 @@ const updateTask = asyncHandler(async (req, res) => {
   const { taskId } = req.params;
   const { title, description, status, assignedTo } = req.body;
 
-  const task = await Task.findById(taskId);
-
-  if (!task) {
-    throw new ApiError(404, "Task not found");
-  }
+  const task = await getTaskOrThrow(taskId);
 
   if (assignedTo) {
-    const isMember = await ProjectMember.findOne({
-      project: task.project,
-      user: new mongoose.Types.ObjectId(assignedTo),
-    });
+    const isMember = await findProjectMember(task.project, assignedTo);
     if (!isMember) {
       throw new ApiError(400, "Assigned user is not a member of this project");
     }
@@ -244,9 +139,7 @@ const updateTask = asyncHandler(async (req, res) => {
       title,
       description,
       status,
-      assignedTo: assignedTo
-        ? new mongoose.Types.ObjectId(assignedTo)
-        : task.assignedTo,
+      assignedTo: assignedTo ? toObjectId(assignedTo) : task.assignedTo,
     },
   };
 
@@ -254,31 +147,12 @@ const updateTask = asyncHandler(async (req, res) => {
     console.log(
       `[Task Update] File received: ${req.file.originalname} (${req.file.size} bytes)`,
     );
-    try {
-      const result = await uploadToCloudinary(
-        req.file.buffer,
-        req.file.originalname,
-        "project-camp/attachments",
-      );
-      console.log(
-        `[Task Update] Cloudinary upload success: ${result.secure_url}`,
-      );
-      const attachment = {
-        url: result.secure_url,
-        publicId: result.public_id,
-        originalName: req.file.originalname,
-        mimetype: req.file.mimetype,
-        size: req.file.size,
-      };
-      console.log(
-        `[Task Update] Saving attachment to DB:`,
-        JSON.stringify(attachment, null, 2),
-      );
-      updatePayload.$push = { attachments: attachment };
-    } catch (error) {
-      console.error("[Task Update] Cloudinary error:", error);
-      throw new ApiError(500, "Failed to upload attachment");
-    }
+    const attachment = await uploadAttachment(req.file, "Task Update");
+    console.log(
+      `[Task Update] Saving attachment to DB:`,
+      JSON.stringify(attachment, null, 2),
+    );
+    updatePayload.$push = { attachments: attachment };
   } else {
     console.log("[Task Update] No file received in request");
   }
@@ -301,7 +175,7 @@ const deleteTask = asyncHandler(async (req, res) => {
   }
 
   // Delete associated subtasks
-  await Subtask.deleteMany({ task: new mongoose.Types.ObjectId(taskId) });
+  await Subtask.deleteMany({ task: toObjectId(taskId) });
 
   return res
     .status(200)
@@ -311,15 +185,12 @@ const createSubTask = asyncHandler(async (req, res) => {
   const { taskId } = req.params;
   const { title } = req.body;
 
-  const task = await Task.findById(taskId);
-  if (!task) {
-    throw new ApiError(404, "Task not found");
-  }
+  await getTaskOrThrow(taskId);
 
   const subtask = await Subtask.create({
     title,
-    task: new mongoose.Types.ObjectId(taskId),
-    createdBy: new mongoose.Types.ObjectId(req.user._id),
+    task: toObjectId(taskId),
+    createdBy: toObjectId(req.user._id),
   });
 
   return res
@@ -365,10 +236,7 @@ const deleteAttachment = asyncHandler(async (req, res) => {
   const { projectId, taskId, attachmentId } = req.params;
 
   // Find the task
-  const task = await Task.findById(taskId);
-  if (!task) {
-    throw new ApiError(404, "Task not found");
-  }
+  const task = await getTaskOrThrow(taskId);
 
   // Check if task belongs to the project
   if (task.project.toString() !== projectId) {
@@ -376,10 +244,7 @@ const deleteAttachment = asyncHandler(async (req, res) => {
   }
 
   // Check user's role in the project
-  const membership = await ProjectMember.findOne({
-    project: new mongoose.Types.ObjectId(projectId),
-    user: new mongoose.Types.ObjectId(req.user._id),
-  });
+  const membership = await findProjectMember(projectId, req.user._id);
 
   if (!membership) {
     throw new ApiError(403, "You are not a member of this project");

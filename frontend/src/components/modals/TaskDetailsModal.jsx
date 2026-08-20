@@ -12,8 +12,20 @@ import {
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Label } from "../ui/Label";
+import { Select } from "../ui/Select";
+import { Textarea } from "../ui/Textarea";
 import api from "../../api/axios";
 import { toast } from "sonner";
+import { getErrorMessage } from "../../lib/error";
+import {
+  getAttachmentDisplayName,
+  resolveAttachmentUrl,
+} from "../../lib/attachment";
+import {
+  getTaskStatusBadgeClass,
+  getTaskStatusLabel,
+  TASK_STATUSES,
+} from "../../lib/task-status";
 
 const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -82,7 +94,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
       setFile(null);
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to update task");
+      toast.error(getErrorMessage(error, "Failed to update task"));
     },
   });
 
@@ -95,7 +107,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
       onClose();
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to delete task");
+      toast.error(getErrorMessage(error, "Failed to delete task"));
     },
   });
 
@@ -109,7 +121,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
       setNewSubtaskTitle("");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to add subtask");
+      toast.error(getErrorMessage(error, "Failed to add subtask"));
     },
   });
 
@@ -121,7 +133,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
       queryClient.invalidateQueries(["task", projectId, task._id]);
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to update subtask");
+      toast.error(getErrorMessage(error, "Failed to update subtask"));
     },
   });
 
@@ -134,7 +146,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
       toast.success("Subtask deleted");
     },
     onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to delete subtask");
+      toast.error(getErrorMessage(error, "Failed to delete subtask"));
     },
   });
 
@@ -149,9 +161,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
       toast.success("Attachment deleted");
     },
     onError: (error) => {
-      toast.error(
-        error.response?.data?.message || "Failed to delete attachment",
-      );
+      toast.error(getErrorMessage(error, "Failed to delete attachment"));
     },
   });
 
@@ -275,9 +285,9 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
 
                 <div className="space-y-2">
                   <Label htmlFor="description">Description</Label>
-                  <textarea
+                  <Textarea
                     id="description"
-                    className="w-full min-h-[100px] px-3 py-2 bg-white border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    className="min-h-[100px]"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Task description"
@@ -286,23 +296,23 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
 
                 <div className="space-y-2">
                   <Label htmlFor="status">Status</Label>
-                  <select
+                  <Select
                     id="status"
-                    className="w-full h-10 px-3 py-2 bg-white border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
                   >
-                    <option value="todo">To Do</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="done">Done</option>
-                  </select>
+                    {TASK_STATUSES.map((taskStatus) => (
+                      <option key={taskStatus.value} value={taskStatus.value}>
+                        {taskStatus.label}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="assignedTo">Assign To</Label>
-                  <select
+                  <Select
                     id="assignedTo"
-                    className="w-full h-10 px-3 py-2 bg-white border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     value={assignedTo}
                     onChange={(e) => setAssignedTo(e.target.value)}
                   >
@@ -312,7 +322,7 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
                         {member.user.fullName || member.user.username}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
@@ -351,36 +361,8 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
                     <Label className="mb-2 block">Attachments</Label>
                     <div className="flex flex-wrap gap-2">
                       {taskDetails.attachments.map((file, idx) => {
-                        // Handle old attachments with "undefined" prefix
-                        let cleanUrl = file.url;
-                        if (cleanUrl?.startsWith("undefined/")) {
-                          cleanUrl = cleanUrl.replace("undefined/", "/");
-                        }
-
-                        // Prepend backend base URL if path is relative
-                        const backendUrl =
-                          import.meta.env.VITE_BACKEND_URL ||
-                          "http://localhost:8000";
-                        let fileUrl = cleanUrl?.startsWith("http")
-                          ? cleanUrl
-                          : `${backendUrl}${cleanUrl}`;
-
-                        // For Cloudinary raw uploads, add fl_attachment flag to enable inline viewing
-                        if (
-                          fileUrl?.includes("cloudinary.com") &&
-                          fileUrl?.includes("/raw/upload/")
-                        ) {
-                          fileUrl = fileUrl.replace(
-                            "/upload/",
-                            "/upload/fl_attachment/",
-                          );
-                        }
-
-                        // Display name: use originalName if available, otherwise extract from URL
-                        const displayName =
-                          file.originalName ||
-                          file.url?.split("/").pop() ||
-                          `Attachment ${idx + 1}`;
+                        const fileUrl = resolveAttachmentUrl(file.url);
+                        const displayName = getAttachmentDisplayName(file, idx);
 
                         return (
                           <div
@@ -444,15 +426,9 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
                 <div>
                   <span className="text-gray-500">Status: </span>
                   <span
-                    className={`inline-block px-2 py-1 rounded text-xs font-medium ${
-                      taskDetails?.status === "done"
-                        ? "bg-green-100 text-green-700"
-                        : taskDetails?.status === "in_progress"
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-gray-100 text-gray-700"
-                    }`}
+                    className={`inline-block px-2 py-1 rounded text-xs font-medium ${getTaskStatusBadgeClass(taskDetails?.status)}`}
                   >
-                    {taskDetails?.status?.replace("_", " ") || "Todo"}
+                    {getTaskStatusLabel(taskDetails?.status)}
                   </span>
                 </div>
                 {taskDetails?.assignedTo && (
@@ -474,36 +450,8 @@ const TaskDetailsModal = ({ isOpen, onClose, task, projectId }) => {
                   </h4>
                   <div className="flex flex-wrap gap-2">
                     {taskDetails.attachments.map((file, idx) => {
-                      // Handle old attachments with "undefined" prefix
-                      let cleanUrl = file.url;
-                      if (cleanUrl?.startsWith("undefined/")) {
-                        cleanUrl = cleanUrl.replace("undefined/", "/");
-                      }
-
-                      // Prepend backend base URL if path is relative
-                      const backendUrl =
-                        import.meta.env.VITE_BACKEND_URL ||
-                        "http://localhost:8000";
-                      let fileUrl = cleanUrl?.startsWith("http")
-                        ? cleanUrl
-                        : `${backendUrl}${cleanUrl}`;
-
-                      // For Cloudinary raw uploads, add fl_attachment flag to enable inline viewing
-                      if (
-                        fileUrl?.includes("cloudinary.com") &&
-                        fileUrl?.includes("/raw/upload/")
-                      ) {
-                        fileUrl = fileUrl.replace(
-                          "/upload/",
-                          "/upload/fl_attachment/",
-                        );
-                      }
-
-                      // Display name: use originalName if available, otherwise extract from URL
-                      const displayName =
-                        file.originalName ||
-                        file.url?.split("/").pop() ||
-                        `Attachment ${idx + 1}`;
+                      const fileUrl = resolveAttachmentUrl(file.url);
+                      const displayName = getAttachmentDisplayName(file, idx);
 
                       return (
                         <div

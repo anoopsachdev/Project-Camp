@@ -1,22 +1,19 @@
-import { Project } from "../models/project.models.js";
 import { ProjectNote } from "../models/note.models.js";
 import { ApiResponse } from "../utils/api-response.js";
 import { ApiError } from "../utils/api-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
-import mongoose from "mongoose";
+import { getProjectOrThrow } from "../utils/resource-helpers.js";
+import { toObjectId } from "../utils/object-id.js";
+import { PUBLIC_USER_POPULATE_FIELDS } from "../utils/constants.js";
 
 const getNotes = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
-  const project = await Project.findById(projectId);
-
-  if (!project) {
-    throw new ApiError(404, "Project not found");
-  }
+  await getProjectOrThrow(projectId);
 
   const notes = await ProjectNote.find({
-    project: new mongoose.Types.ObjectId(projectId),
+    project: toObjectId(projectId),
   })
-    .populate("createdBy", "username fullName avatar")
+    .populate("createdBy", PUBLIC_USER_POPULATE_FIELDS)
     .sort({ createdAt: -1 });
 
   return res
@@ -28,15 +25,12 @@ const createNote = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
   const { content } = req.body;
 
-  const project = await Project.findById(projectId);
-  if (!project) {
-    throw new ApiError(404, "Project not found");
-  }
+  await getProjectOrThrow(projectId);
 
   const note = await ProjectNote.create({
-    project: new mongoose.Types.ObjectId(projectId),
+    project: toObjectId(projectId),
     content,
-    createdBy: new mongoose.Types.ObjectId(req.user._id),
+    createdBy: toObjectId(req.user._id),
   });
 
   return res
@@ -49,7 +43,7 @@ const getNoteById = asyncHandler(async (req, res) => {
 
   const note = await ProjectNote.findById(noteId).populate(
     "createdBy",
-    "username fullName avatar",
+    PUBLIC_USER_POPULATE_FIELDS,
   );
 
   if (!note) {

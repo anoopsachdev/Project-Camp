@@ -14,3 +14,17 @@ export const TaskStatusEnum = {
 }
 
 export const AvailableTaskStatus = Object.values(TaskStatusEnum) 
+
+export const PRIVATE_USER_FIELDS_SELECT =
+  "-password -refreshToken -emailVerificationToken -emailVerificationExpiry";
+
+export const PUBLIC_USER_PROJECTION = {
+  _id: 1,
+  username: 1,
+  fullName: 1,
+  avatar: 1,
+};
+
+export const PUBLIC_USER_POPULATE_FIELDS = "username fullName avatar";
+
+export const ATTACHMENTS_FOLDER = "project-camp/attachments";

@@ -8,6 +8,8 @@ import TaskDetailsModal from "./modals/TaskDetailsModal";
 import { toast } from "sonner";
 import { CheckCircle2, Clock } from "lucide-react";
 import Avatar from "react-avatar";
+import { getErrorMessage } from "../lib/error";
+import { TASK_STATUSES } from "../lib/task-status";
 
 const TaskBoard = ({ projectId: propProjectId }) => {
   const { projectId: paramProjectId } = useParams();
@@ -51,7 +53,7 @@ const TaskBoard = ({ projectId: propProjectId }) => {
     onError: (error, variables, context) => {
       // Revert to previous value on error
       queryClient.setQueryData(["tasks", projectId], context.previousTasks);
-      toast.error(error.response?.data?.message || "Failed to update task");
+      toast.error(getErrorMessage(error, "Failed to update task"));
     },
     onSuccess: () => {
       toast.success("Task updated");
@@ -84,53 +86,50 @@ const TaskBoard = ({ projectId: propProjectId }) => {
   if (isLoading) return <div>Loading tasks...</div>;
   if (isError) return <div className="text-red-500">Error loading tasks</div>;
 
-  const tasksByStatus = {
-    todo: tasks?.filter((t) => t.status === "todo") || [],
-    in_progress: tasks?.filter((t) => t.status === "in_progress") || [],
-    done: tasks?.filter((t) => t.status === "done") || [],
-  };
-
-  const columns = [
-    { id: "todo", label: "To Do", color: "bg-gray-50" },
-    { id: "in_progress", label: "In Progress", color: "bg-blue-50" },
-    { id: "done", label: "Done", color: "bg-green-50" },
-  ];
+  const tasksByStatus = Object.fromEntries(
+    TASK_STATUSES.map((status) => [
+      status.value,
+      tasks?.filter((task) => task.status === status.value) || [],
+    ]),
+  );
 
   return (
     <>
       <DragDropContext onDragEnd={handleDragEnd}>
         <div className="grid md:grid-cols-3 gap-6">
-          {columns.map((column) => (
-            <div key={column.id} className="flex flex-col">
+          {TASK_STATUSES.map((status) => (
+            <div key={status.value} className="flex flex-col">
               {/* Column Header */}
               <div
-                className={`${column.color} p-4 rounded-t-lg border-b-2 border-gray-200`}
+                className={`${status.boardColor} p-4 rounded-t-lg border-b-2 border-gray-200`}
               >
                 <h3 className="font-semibold text-gray-700">
-                  {column.label}
+                  {status.label}
                   <span className="ml-2 text-sm font-normal text-gray-500">
-                    ({tasksByStatus[column.id].length})
+                    ({tasksByStatus[status.value].length})
                   </span>
                 </h3>
               </div>
 
               {/* Droppable Column */}
-              <Droppable droppableId={column.id}>
+              <Droppable droppableId={status.value}>
                 {(provided, snapshot) => (
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
                     className={`flex-1 p-4 rounded-b-lg min-h-[500px] transition-colors ${
-                      snapshot.isDraggingOver ? "bg-blue-100" : column.color
+                      snapshot.isDraggingOver
+                        ? "bg-blue-100"
+                        : status.boardColor
                     }`}
                   >
                     <div className="space-y-3">
-                      {tasksByStatus[column.id].length === 0 && (
+                      {tasksByStatus[status.value].length === 0 && (
                         <p className="text-sm text-gray-400 italic text-center py-8">
                           No tasks
                         </p>
                       )}
-                      {tasksByStatus[column.id].map((task, index) => (
+                      {tasksByStatus[status.value].map((task, index) => (
                         <Draggable
                           key={task._id}
                           draggableId={task._id}

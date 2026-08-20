@@ -2,13 +2,12 @@ import { User } from "../models/user.models.js";
 import { ApiResponse } from "../utils/api-response.js";
 import { ApiError } from "../utils/api-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
-import {
-  emailVerificationMailgenContent,
-  forgotPasswordMailgenContent,
-  sendEmail,
-} from "../utils/mails.js";
+import { forgotPasswordMailgenContent, sendEmail } from "../utils/mails.js";
+import { getAuthCookieOptions } from "../utils/auth-cookie.js";
+import { hashToken } from "../utils/hash-token.js";
+import { PRIVATE_USER_FIELDS_SELECT } from "../utils/constants.js";
+import { sendVerificationEmail } from "../utils/verification-email.js";
 import jwt from "jsonwebtoken";
-import crypto from "crypto";
 
 const generateAccessAndRefreshTokens = async (userId) => {
   try {
@@ -44,26 +43,9 @@ const registerUser = asyncHandler(async (req, res) => {
     fullName,
   });
 
-  const { unHashedToken, hashedToken, tokenExpiry } =
-    user.generateTemporaryToken();
-
-  user.emailVerificationToken = hashedToken;
-  user.emailVerificationExpiry = tokenExpiry;
-
-  await user.save({ validateBeforeSave: false });
-
-  await sendEmail({
-    email: user?.email,
-    subject: "Please verify your mail",
-    mailgenContent: emailVerificationMailgenContent(
-      user.username,
-      `${req.protocol}://${req.get("host")}/api/v1/auth/verify-email/${unHashedToken}`,
-      // req.protocol -> http or https etc
-      // req.get('host') -> localhost, chaicode.com, example.com
-    ),
-  });
+  await sendVerificationEmail(user, req);
   const createdUser = await User.findById(user._id).select(
-    "-password -refreshToken -emailVerificationToken -emailVerificationExpiry",
+    PRIVATE_USER_FIELDS_SELECT,
   );
 
   if (!createdUser) {
@@ -105,14 +87,10 @@ const login = asyncHandler(async (req, res) => {
   );
 
   const loggedInUser = await User.findById(user._id).select(
-    "-password -refreshToken -emailVerificationToken -emailVerificationExpiry",
+    PRIVATE_USER_FIELDS_SELECT,
   );
 
-  const options = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-  };
+  const options = getAuthCookieOptions();
 
   return res
     .status(200)
@@ -144,11 +122,7 @@ const logoutUser = asyncHandler(async (req, res) => {
     },
   );
 
-  const options = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-  };
+  const options = getAuthCookieOptions();
 
   return res
     .status(200)
@@ -168,10 +142,7 @@ const verifyEmail = asyncHandler(async (req, res) => {
   if (!verificationToken) {
     throw new ApiError(400, "Email verification token is missing");
   }
-  let hashedToken = crypto
-    .createHash("sha256")
-    .update(verificationToken)
-    .digest("hex");
+  const hashedToken = hashToken(verificationToken);
   const user = await User.findOne({
     emailVerificationToken: hashedToken,
     emailVerificationExpiry: { $gt: Date.now() },
@@ -205,24 +176,7 @@ const resendEmailVerification = asyncHandler(async (req, res) => {
   if (user.isEmailVerified) {
     throw new ApiError(409, "User already verified");
   }
-  const { unHashedToken, hashedToken, tokenExpiry } =
-    user.generateTemporaryToken();
-
-  user.emailVerificationToken = hashedToken;
-  user.emailVerificationExpiry = tokenExpiry;
-
-  await user.save({ validateBeforeSave: false });
-
-  await sendEmail({
-    email: user?.email,
-    subject: "Please verify your mail",
-    mailgenContent: emailVerificationMailgenContent(
-      user.username,
-      `${req.protocol}://${req.get("host")}/api/v1/auth/verify-email/${unHashedToken}`,
-      // req.protocol -> http or https etc
-      // req.get('host') -> localhost, chaicode.com, example.com
-    ),
-  });
+  await sendVerificationEmail(user, req);
   return res
     .status(200)
     .json(
@@ -254,11 +208,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
     if (incomingRefreshToken !== user?.refreshToken) {
       throw new ApiError(401, "Refresh token is expired");
     }
-    const options = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    };
+    const options = getAuthCookieOptions();
 
     const { accessToken, refreshToken: newRefreshToken } =
       await generateAccessAndRefreshTokens(user._id);
@@ -320,10 +270,7 @@ const forgotPasswordRequest = asyncHandler(async (req, res) => {
 const resetForgotPassword = asyncHandler(async (req, res) => {
   const { resetToken } = req.params;
   const { newPassword } = req.body;
-  let hashedToken = crypto
-    .createHash("sha256")
-    .update(resetToken)
-    .digest("hex");
+  const hashedToken = hashToken(resetToken);
   const user = await User.findOne({
     forgotPasswordToken: hashedToken,
     forgotPasswordExpiry: { $gt: Date.now() },

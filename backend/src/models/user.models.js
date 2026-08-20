@@ -2,6 +2,7 @@ import mongoose, {Schema} from "mongoose"
 import bcrypt from "bcrypt"
 import jwt from "jsonwebtoken"
 import crypto from "crypto"
+import { hashToken } from "../utils/hash-token.js"
 
 const userSchema = new Schema({
     avatar: {
@@ -98,7 +99,7 @@ userSchema.methods.generateRefreshToken = function(){
 
 userSchema.methods.generateTemporaryToken = function(){
     const unHashedToken = crypto.randomBytes(20).toString("hex") // generates random token of size 20 Bytes
-    const hashedToken = crypto.createHash("sha256").update(unHashedToken).digest("hex")
+    const hashedToken = hashToken(unHashedToken)
     const tokenExpiry = Date.now() + (20*60*1000) // 20 minutes
     // Date.now() returns milliseconds since Jan 1, 1970. 😂 
     return {unHashedToken, hashedToken, tokenExpiry}
