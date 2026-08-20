@@ -4,6 +4,19 @@ import connectDB from "./db/index.js";
 
 const port = process.env.PORT || 3000;
 
+const requiredEnv = [
+  "MONGO_URI",
+  "ACCESS_TOKEN_SECRET",
+  "REFRESH_TOKEN_SECRET",
+];
+const missingEnv = requiredEnv.filter((name) => !process.env[name]);
+if (missingEnv.length > 0) {
+  console.error(
+    `Missing required environment variables: ${missingEnv.join(", ")}`,
+  );
+  process.exit(1);
+}
+
 connectDB()
   .then(() => {
     app.listen(port, () => {

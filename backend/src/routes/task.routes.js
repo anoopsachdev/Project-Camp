@@ -38,43 +38,46 @@ router
     getTasks,
   )
   .post(
-    validateProjectPermission([
-      UserRolesEnum.ADMIN,
-      UserRolesEnum.PROJECT_ADMIN,
-    ]),
     upload.array("attachments", 10),
     mongoIdPathVariableValidator("projectId"),
     createTaskValidator(),
     validate,
+    validateProjectPermission([
+      UserRolesEnum.ADMIN,
+      UserRolesEnum.PROJECT_ADMIN,
+    ]),
     createTask,
   );
 
 router
   .route("/:projectId/t/:taskId")
   .get(
-    validateProjectPermission(AvailableUserRole),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("taskId"),
     validate,
+    validateProjectPermission(AvailableUserRole),
     getTaskById,
   )
   .put(
-    validateProjectPermission([
-      UserRolesEnum.ADMIN,
-      UserRolesEnum.PROJECT_ADMIN,
-    ]),
     upload.single("attachment"),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("taskId"),
     updateTaskValidator(),
     validate,
-    updateTask,
-  )
-  .delete(
     validateProjectPermission([
       UserRolesEnum.ADMIN,
       UserRolesEnum.PROJECT_ADMIN,
     ]),
+    updateTask,
+  )
+  .delete(
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("taskId"),
     validate,
+    validateProjectPermission([
+      UserRolesEnum.ADMIN,
+      UserRolesEnum.PROJECT_ADMIN,
+    ]),
     deleteTask,
   );
 
@@ -82,42 +85,46 @@ router
 router
   .route("/:projectId/t/:taskId/attachments/:attachmentId")
   .delete(
-    validateProjectPermission(AvailableUserRole),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("taskId"),
     mongoIdPathVariableValidator("attachmentId"),
     validate,
+    validateProjectPermission(AvailableUserRole),
     deleteAttachment,
   );
 
 router
   .route("/:projectId/t/:taskId/subtasks")
   .post(
+    mongoIdPathVariableValidator("projectId"),
+    mongoIdPathVariableValidator("taskId"),
+    createSubTaskValidator(),
+    validate,
     validateProjectPermission([
       UserRolesEnum.ADMIN,
       UserRolesEnum.PROJECT_ADMIN,
     ]),
-    mongoIdPathVariableValidator("taskId"),
-    createSubTaskValidator(),
-    validate,
     createSubTask,
   );
 
 router
   .route("/:projectId/st/:subTaskId")
   .put(
-    validateProjectPermission(AvailableUserRole),
+    mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("subTaskId"),
     updateSubTaskValidator(),
     validate,
+    validateProjectPermission(AvailableUserRole),
     updateSubTask,
   )
   .delete(
+    mongoIdPathVariableValidator("projectId"),
+    mongoIdPathVariableValidator("subTaskId"),
+    validate,
     validateProjectPermission([
       UserRolesEnum.ADMIN,
       UserRolesEnum.PROJECT_ADMIN,
     ]),
-    mongoIdPathVariableValidator("subTaskId"),
-    validate,
     deleteSubTask,
   );
 

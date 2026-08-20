@@ -15,6 +15,7 @@ import {
   createProjectValidator,
   addMembertoProjectValidator,
   mongoIdPathVariableValidator,
+  updateMemberRoleValidator,
 } from "../validators/index.js";
 import {
   verifyJWT,
@@ -39,44 +40,50 @@ router
     getProjectById,
   )
   .put(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
     mongoIdPathVariableValidator("projectId"),
     createProjectValidator(),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     updateProject,
   )
   .delete(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
     mongoIdPathVariableValidator("projectId"),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     deleteProject,
   );
 
 router
   .route("/:projectId/members")
-  .get(mongoIdPathVariableValidator("projectId"), validate, getProjectMembers)
+  .get(
+    mongoIdPathVariableValidator("projectId"),
+    validate,
+    validateProjectPermission(AvailableUserRole),
+    getProjectMembers,
+  )
   .post(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
     mongoIdPathVariableValidator("projectId"),
     addMembertoProjectValidator(),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     addMembersToProject,
   );
 
 router
   .route("/:projectId/members/:userId")
   .put(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
     mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("userId"),
+    updateMemberRoleValidator(),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     updateMemberRole,
   )
   .delete(
-    validateProjectPermission([UserRolesEnum.ADMIN]),
     mongoIdPathVariableValidator("projectId"),
     mongoIdPathVariableValidator("userId"),
     validate,
+    validateProjectPermission([UserRolesEnum.ADMIN]),
     deleteMember,
   );
 

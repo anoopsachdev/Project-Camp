@@ -45,12 +45,12 @@ const createNote = asyncHandler(async (req, res) => {
 });
 
 const getNoteById = asyncHandler(async (req, res) => {
-  const { noteId } = req.params;
+  const { projectId, noteId } = req.params;
 
-  const note = await ProjectNote.findById(noteId).populate(
-    "createdBy",
-    "username fullName avatar",
-  );
+  const note = await ProjectNote.findOne({
+    _id: new mongoose.Types.ObjectId(noteId),
+    project: new mongoose.Types.ObjectId(projectId),
+  }).populate("createdBy", "username fullName avatar");
 
   if (!note) {
     throw new ApiError(404, "Note not found");
@@ -62,11 +62,14 @@ const getNoteById = asyncHandler(async (req, res) => {
 });
 
 const updateNote = asyncHandler(async (req, res) => {
-  const { noteId } = req.params;
+  const { projectId, noteId } = req.params;
   const { content } = req.body;
 
-  const note = await ProjectNote.findByIdAndUpdate(
-    noteId,
+  const note = await ProjectNote.findOneAndUpdate(
+    {
+      _id: new mongoose.Types.ObjectId(noteId),
+      project: new mongoose.Types.ObjectId(projectId),
+    },
     { content },
     { new: true },
   );
@@ -81,9 +84,12 @@ const updateNote = asyncHandler(async (req, res) => {
 });
 
 const deleteNote = asyncHandler(async (req, res) => {
-  const { noteId } = req.params;
+  const { projectId, noteId } = req.params;
 
-  const note = await ProjectNote.findByIdAndDelete(noteId);
+  const note = await ProjectNote.findOneAndDelete({
+    _id: new mongoose.Types.ObjectId(noteId),
+    project: new mongoose.Types.ObjectId(projectId),
+  });
 
   if (!note) {
     throw new ApiError(404, "Note not found");
