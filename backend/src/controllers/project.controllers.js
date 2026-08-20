@@ -85,11 +85,25 @@ const createProject = asyncHandler(async (req, res) => {
     createdBy: new mongoose.Types.ObjectId(req.user._id),
   });
 
-  await ProjectMember.create({
-    user: new mongoose.Types.ObjectId(req.user._id),
-    project: new mongoose.Types.ObjectId(project._id),
-    role: UserRolesEnum.ADMIN,
-  });
+  try {
+    await ProjectMember.create({
+      user: new mongoose.Types.ObjectId(req.user._id),
+      project: new mongoose.Types.ObjectId(project._id),
+      role: UserRolesEnum.ADMIN,
+    });
+  } catch (error) {
+    // without an admin membership the project is unreachable for everyone,
+    // so it must not survive the failed request
+    try {
+      await Project.findByIdAndDelete(project._id);
+    } catch (cleanupError) {
+      console.error(
+        `Failed to roll back project ${project._id} after membership creation failed:`,
+        cleanupError,
+      );
+    }
+    throw error;
+  }
 
   return res
     .status(201)

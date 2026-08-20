@@ -6,7 +6,12 @@ import {
   Navigate,
   Outlet,
 } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { Toaster, toast } from "sonner";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Layout from "./components/Layout";
@@ -30,15 +35,45 @@ const queryClient = new QueryClient({
       retry: 1,
     },
   },
+  // queries whose component ignores isError would otherwise fail invisibly
+  queryCache: new QueryCache({
+    onError: (error) => {
+      if (error.response?.status === 401) {
+        return;
+      }
+      toast.error(
+        error.response?.data?.message ||
+          "Something went wrong while loading data",
+      );
+    },
+  }),
 });
 
 const ProtectedRoute = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, isError, error } = useAuth();
 
   if (isLoading) {
     return (
       <div className="h-screen flex items-center justify-center text-blue-600">
         Loading...
+      </div>
+    );
+  }
+
+  // a failing session lookup is not a logout, so don't silently bounce to login
+  if (isError) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center gap-2 text-center px-4">
+        <p className="text-red-600">
+          {error?.response?.data?.message ||
+            "Unable to verify your session. Please try again."}
+        </p>
+        <button
+          onClick={() => window.location.reload()}
+          className="text-blue-600 underline"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -67,8 +102,6 @@ const PublicRoute = () => {
 
   return <Outlet />;
 };
-
-import { Toaster } from "sonner";
 
 function App() {
   return (

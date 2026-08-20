@@ -65,7 +65,10 @@ const Layout = () => {
             </div>
           </div>
           <button
-            onClick={() => logout()}
+            onClick={() => {
+              // failures are reported by the logout mutation itself
+              logout().catch(() => {});
+            }}
             className="w-full flex items-center gap-2 px-3 py-2 text-sm font-medium text-red-600 rounded-md hover:bg-red-50 transition-colors"
             data-testid="logout-btn"
           >

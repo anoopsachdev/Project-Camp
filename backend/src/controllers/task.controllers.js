@@ -16,6 +16,23 @@ import {
   getPublicIdFromUrl,
 } from "../config/cloudinary.js";
 
+// Best-effort cleanup of files that were uploaded for a request that then failed.
+// Cleanup failures are logged and never mask the error that triggered the cleanup.
+const discardUploadedAttachments = async (attachments) => {
+  await Promise.all(
+    attachments.map(async (attachment) => {
+      try {
+        await deleteFromCloudinary(attachment.publicId);
+      } catch (error) {
+        console.error(
+          `[Cleanup] Failed to remove orphaned upload ${attachment.publicId}:`,
+          error,
+        );
+      }
+    }),
+  );
+};
+
 const getTasks = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
   const project = await Project.findById(projectId);
@@ -85,36 +102,8 @@ const createTask = asyncHandler(async (req, res) => {
   if (!project) {
     throw new ApiError(404, "Project not found");
   }
-  const files = req.files || [];
-  console.log(`[Task Upload] Received ${files.length} file(s)`);
-
-  // Upload files to Cloudinary
-  const attachments = await Promise.all(
-    files.map(async (file) => {
-      console.log(
-        `[Task Upload] Processing: ${file.originalname} (${file.size} bytes)`,
-      );
-      try {
-        const result = await uploadToCloudinary(
-          file.buffer,
-          file.originalname,
-          "project-camp/attachments",
-        );
-        console.log(`[Task Upload] Success: ${result.secure_url}`);
-        return {
-          url: result.secure_url,
-          publicId: result.public_id,
-          originalName: file.originalname,
-          mimetype: file.mimetype,
-          size: file.size,
-        };
-      } catch (error) {
-        console.error("[Task Upload] Cloudinary error:", error);
-        throw new ApiError(500, "Failed to upload attachment");
-      }
-    }),
-  );
-
+  // validated before uploading anything so a rejected request cannot leave
+  // orphaned files in Cloudinary
   if (assignedTo) {
     const isMember = await ProjectMember.findOne({
       project: new mongoose.Types.ObjectId(projectId),
@@ -125,17 +114,68 @@ const createTask = asyncHandler(async (req, res) => {
     }
   }
 
-  const task = await Task.create({
-    title,
-    description,
-    project: new mongoose.Types.ObjectId(projectId),
-    assignedTo: assignedTo
-      ? new mongoose.Types.ObjectId(assignedTo)
-      : undefined,
-    status,
-    assignedBy: new mongoose.Types.ObjectId(req.user._id),
-    attachments,
-  });
+  const files = req.files || [];
+  console.log(`[Task Upload] Received ${files.length} file(s)`);
+
+  // Upload files to Cloudinary
+  const uploads = await Promise.allSettled(
+    files.map(async (file) => {
+      const result = await uploadToCloudinary(
+        file.buffer,
+        file.originalname,
+        "project-camp/attachments",
+      );
+      return {
+        url: result.secure_url,
+        publicId: result.public_id,
+        originalName: file.originalname,
+        mimetype: file.mimetype,
+        size: file.size,
+      };
+    }),
+  );
+
+  const attachments = uploads
+    .filter((upload) => upload.status === "fulfilled")
+    .map((upload) => upload.value);
+  const failedUploads = uploads.filter(
+    (upload) => upload.status === "rejected",
+  );
+
+  if (failedUploads.length > 0) {
+    failedUploads.forEach((upload) =>
+      console.error("[Task Upload] Cloudinary error:", upload.reason),
+    );
+    // no task is created, so the already uploaded files would be orphaned
+    await discardUploadedAttachments(attachments);
+    throw new ApiError(
+      502,
+      "Failed to upload attachment",
+      failedUploads.map((upload) => ({
+        attachment: upload.reason?.message || "Upload failed",
+      })),
+      "",
+      { cause: failedUploads[0].reason },
+    );
+  }
+
+  let task;
+  try {
+    task = await Task.create({
+      title,
+      description,
+      project: new mongoose.Types.ObjectId(projectId),
+      assignedTo: assignedTo
+        ? new mongoose.Types.ObjectId(assignedTo)
+        : undefined,
+      status,
+      assignedBy: new mongoose.Types.ObjectId(req.user._id),
+      attachments,
+    });
+  } catch (error) {
+    await discardUploadedAttachments(attachments);
+    throw error;
+  }
 
   return res
     .status(201)
@@ -277,7 +317,9 @@ const updateTask = asyncHandler(async (req, res) => {
       updatePayload.$push = { attachments: attachment };
     } catch (error) {
       console.error("[Task Update] Cloudinary error:", error);
-      throw new ApiError(500, "Failed to upload attachment");
+      throw new ApiError(502, "Failed to upload attachment", [], "", {
+        cause: error,
+      });
     }
   } else {
     console.log("[Task Update] No file received in request");
@@ -403,7 +445,9 @@ const deleteAttachment = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Attachment not found");
   }
 
-  // Try to delete file from Cloudinary or disk
+  // Removing the stored file is best-effort: the attachment is still detached
+  // from the task, but the caller is told the file itself may still exist
+  let isStoredFileDeleted = true;
   try {
     if (attachment.publicId) {
       // Cloudinary file - delete from Cloudinary
@@ -422,8 +466,11 @@ const deleteAttachment = asyncHandler(async (req, res) => {
       }
     }
   } catch (error) {
-    console.error("Error deleting file:", error);
-    // Continue even if file deletion fails
+    isStoredFileDeleted = false;
+    console.error(
+      `Failed to delete stored file for attachment ${attachmentId} of task ${taskId}:`,
+      error,
+    );
   }
 
   // Remove attachment from task
@@ -432,7 +479,15 @@ const deleteAttachment = asyncHandler(async (req, res) => {
 
   return res
     .status(200)
-    .json(new ApiResponse(200, task, "Attachment deleted successfully"));
+    .json(
+      new ApiResponse(
+        200,
+        { task, isStoredFileDeleted },
+        isStoredFileDeleted
+          ? "Attachment deleted successfully"
+          : "Attachment removed from task, but the stored file could not be deleted",
+      ),
+    );
 });
 
 export {

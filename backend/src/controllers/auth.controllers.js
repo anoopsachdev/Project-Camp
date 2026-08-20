@@ -11,8 +11,13 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 
 const generateAccessAndRefreshTokens = async (userId) => {
+  const user = await User.findById(userId);
+
+  if (!user) {
+    throw new ApiError(404, "User does not exist");
+  }
+
   try {
-    const user = await User.findById(userId);
     const accessToken = user.generateAccessToken();
     const refreshToken = user.generateRefreshToken();
     user.refreshToken = refreshToken;
@@ -20,7 +25,13 @@ const generateAccessAndRefreshTokens = async (userId) => {
     return { accessToken, refreshToken };
   } catch (error) {
     console.error("Error in generateAccessAndRefreshTokens:", error);
-    throw new ApiError(500, "Something went wrong in generating access token");
+    throw new ApiError(
+      500,
+      "Something went wrong in generating access token",
+      [],
+      "",
+      { cause: error },
+    );
   }
 };
 
@@ -52,16 +63,28 @@ const registerUser = asyncHandler(async (req, res) => {
 
   await user.save({ validateBeforeSave: false });
 
-  await sendEmail({
-    email: user?.email,
-    subject: "Please verify your mail",
-    mailgenContent: emailVerificationMailgenContent(
-      user.username,
-      `${req.protocol}://${req.get("host")}/api/v1/auth/verify-email/${unHashedToken}`,
-      // req.protocol -> http or https etc
-      // req.get('host') -> localhost, chaicode.com, example.com
-    ),
-  });
+  // the account already exists at this point, so a mail failure must be
+  // reported to the client instead of being reported as a success
+  let isVerificationEmailSent = true;
+  try {
+    await sendEmail({
+      email: user?.email,
+      subject: "Please verify your mail",
+      mailgenContent: emailVerificationMailgenContent(
+        user.username,
+        `${req.protocol}://${req.get("host")}/api/v1/auth/verify-email/${unHashedToken}`,
+        // req.protocol -> http or https etc
+        // req.get('host') -> localhost, chaicode.com, example.com
+      ),
+    });
+  } catch (error) {
+    isVerificationEmailSent = false;
+    console.error(
+      `Failed to send verification email to ${user.email}:`,
+      error?.cause ?? error,
+    );
+  }
+
   const createdUser = await User.findById(user._id).select(
     "-password -refreshToken -emailVerificationToken -emailVerificationExpiry",
   );
@@ -75,8 +98,10 @@ const registerUser = asyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         201,
-        { user: createdUser },
-        "User registered successfully and verification email has been sent on your email",
+        { user: createdUser, isVerificationEmailSent },
+        isVerificationEmailSent
+          ? "User registered successfully and verification email has been sent on your email"
+          : "User registered successfully, but the verification email could not be sent. Please request a new verification email.",
       ),
     );
 });
@@ -278,7 +303,16 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
         ),
       );
   } catch (error) {
-    throw new ApiError(401, "Invalid refresh token");
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    if (error instanceof jwt.JsonWebTokenError) {
+      throw new ApiError(401, "Invalid refresh token", [], "", {
+        cause: error,
+      });
+    }
+    // anything else (db/save failures) is not an authentication problem
+    throw error;
   }
 });
 

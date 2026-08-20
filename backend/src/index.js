@@ -4,6 +4,16 @@ import connectDB from "./db/index.js";
 
 const port = process.env.PORT || 3000;
 
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection", reason);
+  process.exit(1);
+});
+
+process.on("uncaughtException", (error) => {
+  console.error("Uncaught exception", error);
+  process.exit(1);
+});
+
 connectDB()
   .then(() => {
     app.listen(port, () => {
