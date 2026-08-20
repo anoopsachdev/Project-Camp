@@ -4,14 +4,22 @@ import { ProjectMember } from "../models/projectmember.models.js";
 import { ApiResponse } from "../utils/api-response.js";
 import { ApiError } from "../utils/api-error.js";
 import { asyncHandler } from "../utils/async-handler.js";
-import mongoose from "mongoose";
 import { AvailableUserRole, UserRolesEnum } from "../utils/constants.js";
+import {
+  createFirstElementStage,
+  createUserLookupStage,
+} from "../utils/user-aggregation.js";
+import {
+  findProjectMember,
+  getProjectOrThrow,
+} from "../utils/resource-helpers.js";
+import { toObjectId } from "../utils/object-id.js";
 
 const getProjects = asyncHandler(async (req, res) => {
   const projects = await ProjectMember.aggregate([
     {
       $match: {
-        user: new mongoose.Types.ObjectId(req.user._id),
+        user: toObjectId(req.user._id),
       },
     },
     {
@@ -65,11 +73,7 @@ const getProjects = asyncHandler(async (req, res) => {
 
 const getProjectById = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
-  const project = await Project.findById(projectId);
-
-  if (!project) {
-    throw new ApiError(404, "Project not found");
-  }
+  const project = await getProjectOrThrow(projectId);
 
   return res
     .status(200)
@@ -82,12 +86,12 @@ const createProject = asyncHandler(async (req, res) => {
   const project = await Project.create({
     name,
     description,
-    createdBy: new mongoose.Types.ObjectId(req.user._id),
+    createdBy: toObjectId(req.user._id),
   });
 
   await ProjectMember.create({
-    user: new mongoose.Types.ObjectId(req.user._id),
-    project: new mongoose.Types.ObjectId(project._id),
+    user: toObjectId(req.user._id),
+    project: toObjectId(project._id),
     role: UserRolesEnum.ADMIN,
   });
 
@@ -160,44 +164,17 @@ const addMembersToProject = asyncHandler(async (req, res) => {
 
 const getProjectMembers = asyncHandler(async (req, res) => {
   const { projectId } = req.params;
-  const project = await Project.findById(projectId);
-
-  if (!project) {
-    throw new ApiError(404, "Project not found");
-  }
+  await getProjectOrThrow(projectId);
 
   const projectMembers = await ProjectMember.aggregate([
     {
       $match: {
-        project: new mongoose.Types.ObjectId(projectId),
+        project: toObjectId(projectId),
       },
     },
 
-    {
-      $lookup: {
-        from: "users",
-        localField: "user",
-        foreignField: "_id",
-        as: "user",
-        pipeline: [
-          {
-            $project: {
-              _id: 1,
-              username: 1,
-              fullName: 1,
-              avatar: 1,
-            },
-          },
-        ],
-      },
-    },
-    {
-      $addFields: {
-        user: {
-          $arrayElemAt: ["$user", 0],
-        },
-      },
-    },
+    createUserLookupStage({ localField: "user", as: "user" }),
+    createFirstElementStage("user"),
     {
       $project: {
         project: 1,
@@ -223,10 +200,7 @@ const updateMemberRole = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid Role");
   }
 
-  let projectMember = await ProjectMember.findOne({
-    project: new mongoose.Types.ObjectId(projectId),
-    user: new mongoose.Types.ObjectId(userId),
-  });
+  let projectMember = await findProjectMember(projectId, userId);
 
   if (!projectMember) {
     throw new ApiError(400, "Project member not found");
@@ -258,10 +232,7 @@ const updateMemberRole = asyncHandler(async (req, res) => {
 const deleteMember = asyncHandler(async (req, res) => {
   const { projectId, userId } = req.params;
 
-  let projectMember = await ProjectMember.findOne({
-    project: new mongoose.Types.ObjectId(projectId),
-    user: new mongoose.Types.ObjectId(userId),
-  });
+  let projectMember = await findProjectMember(projectId, userId);
 
   if (!projectMember) {
     throw new ApiError(400, "Project member not found");
