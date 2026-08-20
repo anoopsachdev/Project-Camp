@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import api from "../../api/axios";
 import { Button } from "../ui/Button";
 import { Label } from "../ui/Label";
-import Modal from "../ui/Modal";
+import { Modal } from "../ui/Modal";
 import { Textarea } from "../ui/Textarea";
 import { toast } from "sonner";
 import { getErrorMessage } from "../../lib/error";

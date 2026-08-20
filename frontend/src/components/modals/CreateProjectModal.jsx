@@ -4,7 +4,7 @@ import api from "../../api/axios";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Label } from "../ui/Label";
-import Modal from "../ui/Modal";
+import { Modal } from "../ui/Modal";
 import { toast } from "sonner";
 import { getErrorMessage } from "../../lib/error";
 

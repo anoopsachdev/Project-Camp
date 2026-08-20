@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Label } from "../ui/Label";
-import Modal from "../ui/Modal";
+import { Modal } from "../ui/Modal";
 import { Select } from "../ui/Select";
 import api from "../../api/axios";
 import { toast } from "sonner";
