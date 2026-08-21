@@ -1,0 +1,20 @@
+{
+  "watch": ["src"],
+  "ext": "js,json",
+  "ignore": [
+    "src/**/*.test.js",
+    "node_modules/**",
+    "public/**",
+    ".env",
+    "**/.DS_Store",
+    "**/*.log",
+    "tmp/**"
+  ],
+  "delay": 2000,
+  "execMap": {
+    "js": "node"
+  },
+  "env": {
+    "NODE_ENV": "development"
+  }
+}

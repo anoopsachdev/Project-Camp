@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "../../components/ui/Card";
+import { Github, ExternalLink } from "lucide-react";
 import api from "../../api/axios";
 import { toast } from "sonner";
 
@@ -102,6 +103,19 @@ const ForgotPassword = () => {
             <Link to="/login" className="text-blue-600 hover:underline">
               Back to Login
             </Link>
+          </div>
+
+          <div className="mt-6 pt-4 border-t border-gray-100 text-center">
+            <a
+              href="https://github.com/anoopsachdev/Project-Camp"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-900 transition-colors"
+            >
+              <Github className="h-3.5 w-3.5" />
+              <span>Project Camp on GitHub</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
           </div>
         </CardContent>
       </Card>

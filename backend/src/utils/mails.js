@@ -5,7 +5,7 @@ const sendEmail = async (options) => {
     const mailGenerator = new Mailgen({
         theme: "default",
         product: {
-            name: "ProductCamp",
+            name: "ProjectCamp",
             link: "http://productcamplink.com"
         }
     }); // why this

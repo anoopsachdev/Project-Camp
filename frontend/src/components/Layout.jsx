@@ -1,7 +1,7 @@
 import React from "react";
 import { useAuth } from "../context/AuthContext";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { LayoutDashboard, Folder, LogOut, User, Settings } from "lucide-react";
+import { LayoutDashboard, Folder, LogOut, Settings, Github, ExternalLink } from "lucide-react";
 import { cn } from "./ui/Button";
 import Avatar from "react-avatar";
 
@@ -47,6 +47,20 @@ const Layout = () => {
               </Link>
             );
           })}
+
+          <div className="pt-4 mt-4 border-t border-gray-100">
+            <a
+              href="https://github.com/anoopsachdev/Project-Camp"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md transition-colors group"
+              data-testid="nav-github-link"
+            >
+              <Github className="h-5 w-5 text-gray-500 group-hover:text-gray-900" />
+              <span>GitHub Repo</span>
+              <ExternalLink className="h-3.5 w-3.5 ml-auto text-gray-400 group-hover:text-gray-600" />
+            </a>
+          </div>
         </nav>
 
         <div className="p-4 border-t border-gray-200">
@@ -78,8 +92,20 @@ const Layout = () => {
       {/* Main Content */}
       <main className="flex-1 overflow-auto">
         <header className="bg-white border-b border-gray-200 p-4 md:hidden flex justify-between items-center">
-          <h1 className="text-lg font-bold text-blue-600">Project Camp</h1>
-          {/* Mobile menu trigger would go here */}
+          <h1 className="text-lg font-bold text-blue-600 flex items-center gap-2">
+            <Folder className="h-5 w-5" />
+            Project Camp
+          </h1>
+          <a
+            href="https://github.com/anoopsachdev/Project-Camp"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-xs font-medium text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 px-2.5 py-1.5 rounded-md transition-colors"
+          >
+            <Github className="h-4 w-4" />
+            <span>GitHub</span>
+            <ExternalLink className="h-3 w-3 text-gray-400" />
+          </a>
         </header>
         <div className="p-4 md:p-8 max-w-7xl mx-auto">
           <Outlet />
