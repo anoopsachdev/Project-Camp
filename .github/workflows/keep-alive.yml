@@ -1,0 +1,20 @@
+name: Keep Render Backend Awake
+
+on:
+  schedule:
+    # Runs every 10 minutes from 05:00 to 23:00 UTC (active hours).
+    # This prevents Render cold starts during waking hours while conserving
+    # Render's 750 free instance hours quota (~570 hours/month used).
+    # Adjust the hours below if you need 24/7 or a different timezone.
+    - cron: '*/10 5-23 * * *'
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  ping-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Healthcheck Endpoint
+        run: |
+          echo "Pinging backend healthcheck..."
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://project-camp-backend-18nz.onrender.com/api/v1/healthcheck || echo "FAILED")
+          echo "Healthcheck HTTP response code: $RESPONSE"

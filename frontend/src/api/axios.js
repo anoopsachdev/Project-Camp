@@ -22,38 +22,64 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // Prevent infinite loop: Don't retry if the failed request was already a refresh attempt
-    if (originalRequest.url?.includes("/auth/refresh-token")) {
+    // If no response or not a 401, reject immediately
+    if (!error.response || error.response.status !== 401 || !originalRequest) {
       return Promise.reject(error);
     }
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      try {
-        await api.post("/auth/refresh-token");
-        return api(originalRequest);
-      } catch (refreshError) {
-        // If refresh fails, clear storage and redirect to login
+
+    // Prevent infinite loops if already retried or if the failed request was refresh-token itself
+    if (
+      originalRequest._retry ||
+      originalRequest.url?.includes("/auth/refresh-token")
+    ) {
+      return Promise.reject(error);
+    }
+
+    const isAuthCheck = originalRequest.url?.includes("/auth/current-user");
+    const isPublicAuth =
+      originalRequest.url?.includes("/auth/login") ||
+      originalRequest.url?.includes("/auth/register") ||
+      originalRequest.url?.includes("/auth/forgot-password") ||
+      originalRequest.url?.includes("/auth/reset-password") ||
+      originalRequest.url?.includes("/auth/verify-email");
+    const hasSession = localStorage.getItem("isLoggedIn") === "true";
+
+    // If it's a public auth endpoint, current-user check, or no known session exists, do not attempt refresh
+    if (isPublicAuth || isAuthCheck || !hasSession) {
+      if (isAuthCheck || !hasSession) {
+        localStorage.removeItem("isLoggedIn");
         localStorage.removeItem("accessToken");
         localStorage.removeItem("user");
-
-        // Only redirect if we are not already on a public page
-        const publicPaths = [
-          "/login",
-          "/register",
-          "/forgot-password",
-          "/reset-password",
-          "/verify-email",
-        ];
-        if (
-          !publicPaths.some((path) => window.location.pathname.startsWith(path))
-        ) {
-          window.location.href = "/login";
-        }
-
-        return Promise.reject(refreshError);
       }
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+
+    originalRequest._retry = true;
+
+    try {
+      await api.post("/auth/refresh-token");
+      return api(originalRequest);
+    } catch (refreshError) {
+      // If refresh fails, clear all session state and redirect if needed
+      localStorage.removeItem("isLoggedIn");
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("user");
+
+      const publicPaths = [
+        "/login",
+        "/register",
+        "/forgot-password",
+        "/reset-password",
+        "/verify-email",
+      ];
+      if (
+        !publicPaths.some((path) => window.location.pathname.startsWith(path))
+      ) {
+        window.location.href = "/login";
+      }
+
+      return Promise.reject(refreshError);
+    }
   },
 );
 

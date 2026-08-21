@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Layout from "./components/Layout";
+import LoadingScreen from "./components/LoadingScreen";
 
 // Lazy load pages
 const LoginPage = React.lazy(() => import("./pages/auth/LoginPage"));
@@ -36,11 +37,7 @@ const ProtectedRoute = () => {
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
-    return (
-      <div className="h-screen flex items-center justify-center text-blue-600">
-        Loading...
-      </div>
-    );
+    return <LoadingScreen message="Checking authentication..." />;
   }
 
   if (!isAuthenticated) {
@@ -54,11 +51,7 @@ const PublicRoute = () => {
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
-    return (
-      <div className="h-screen flex items-center justify-center text-blue-600">
-        Loading...
-      </div>
-    );
+    return <LoadingScreen message="Loading page..." />;
   }
 
   if (isAuthenticated) {
@@ -76,7 +69,7 @@ function App() {
       <Toaster position="top-right" richColors />
       <AuthProvider>
         <Router>
-          <React.Suspense fallback={<div className="p-4">Loading...</div>}>
+          <React.Suspense fallback={<LoadingScreen message="Loading..." />}>
             <Routes>
               {/* Public Routes */}
               <Route element={<PublicRoute />}>
