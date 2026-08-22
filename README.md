@@ -309,12 +309,6 @@ Project-Camp/
 
 ---
 
-## 📄 License
-
-This project is developed as part of academic coursework at Thapar Institute of Engineering and Technology.
-
----
-
 <p align="center">
   <strong>Developed with ❤️ by Anoop Singh Sachdev</strong>
 </p>
