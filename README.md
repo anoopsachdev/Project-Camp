@@ -19,18 +19,6 @@
 
 ---
 
-## 📚 Academic Submission
-
-| Field            | Details                                        |
-| ---------------- | ---------------------------------------------- |
-| **Course**       | TEST AUTOMATION (UCS662)                       |
-| **Session**      | 2025-2026 Even Semester (6th Semester)         |
-| **Institution**  | Thapar Institute of Engineering and Technology, Patiala |
-| **Instructor**   | Dr. Javed Imran                                |
-| **Submitted By** | Anoop Singh Sachdev              |
-
----
-
 ## 📖 Project Overview
 
 **Project Camp** is a full-stack collaborative project management application inspired by industry-standard tools like Trello and Jira. It enables teams to organize work through Kanban-style task boards, manage project documentation, and collaborate effectively with role-based access control.
